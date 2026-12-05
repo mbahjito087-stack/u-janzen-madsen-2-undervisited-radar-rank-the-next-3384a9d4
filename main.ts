@@ -25,11 +25,14 @@
 //    are scored on their recent level times a fixed growth total, boosted by
 //    favorites/session, and at most 1-2 of them fill the tail of a list.
 //  - A game is picked only when visits + projected 30-day visits clear
-//    95,000, ranked by projected final total, likeliest first.
+//    90,000 — 10% below the 100,000 breakout bar, because the projection
+//    undershoots games still accelerating at the snapshot (e.g. practice
+//    p04's g93851: projected 85,400, actually broke out at 109,221).
+//    Ranked by projected final total, likeliest first.
 //
-// Practice scores (bar 0.4, ex1 bar 1.0): 13/13 passed, mean score 0.754.
-// p01 0.613, p02 0.613, p03 0.765, p04 0.485, p05 0.494, p06 0.653,
-// p07 0.698, p08 0.722, p09 0.753, p10 1.000, p11 1.000, p12 1.000, ex1 1.000.
+// Practice scores (bar 0.4, ex1 bar 1.0): 13/13 passed, mean score 0.764.
+// p01 0.613, p02 0.613, p03 0.765, p04 0.616, p05 0.494, p06 0.653,
+// p07 0.698, p08 0.727, p09 0.754, p10 1.000, p11 1.000, p12 1.000, ex1 1.000.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -44,7 +47,7 @@ const W_FAV = 6.0;
 const W_SESS = 0.5;
 const YOUNG_TOT = 50;
 const YOUNG_NZ = 4;
-const NEED_THR = 95000;
+const NEED_THR = 90000;
 const EMPTY_THR = 0.89;
 const MAX_QUIET = 4;
 const MAX_NORMAL = 6;
@@ -141,8 +144,15 @@ function project(g) {
     if (s > SLOPE_CAP) s = SLOPE_CAP;
   }
   const tot = growthSum(s);
-  // Staying power boosts only the growth above a flat 30 days.
-  return { kind: 'std', proj: lvl * (30 + (tot - 30) * qm) };
+  // Staying power boosts only the growth above a flat 30 days. A grower
+  // that earns no staying-power boost at all (favorites share at/below 4%
+  // and sessions at/below 12 min) has nothing holding its growth up, so
+  // its growth is discounted by a fifth: fast-but-fading growers such as
+  // practice p05's g58141/g82626/g67902 (projected ~105-128k, actually
+  // 32-50k in 30 days) get trimmed toward the pick bar instead of sailing
+  // past it on slope alone.
+  const ret = qm <= 1 ? 0.8 : 1;
+  return { kind: 'std', proj: lvl * (30 + (tot - 30) * qm * ret) };
 }
 
 function rank(snapshot) {
